@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Instruction Decoder and Control Signal Generator</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b2430;--mut:#667085;--bd:#d9dee6;--acc:#0b6e4f;--on:#0b6e4f;--onfg:#fff;--c0:#fde2e2;--c1:#e0ecff;--c2:#e3f6e8;--c3:#fff1d6;--c4:#ece4ff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161c;--card:#1b222b;--fg:#e6eaf0;--mut:#98a2b3;--bd:#2f3946;--acc:#3ecf9a;--on:#2fb985;--onfg:#06251b;--c0:#5b2a2a;--c1:#25416b;--c2:#23513a;--c3:#5c4a1f;--c4:#43326b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12161c;--card:#1b222b;--fg:#e6eaf0;--mut:#98a2b3;--bd:#2f3946;--acc:#3ecf9a;--on:#2fb985;--onfg:#06251b;--c0:#5b2a2a;--c1:#25416b;--c2:#23513a;--c3:#5c4a1f;--c4:#43326b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 2px}p.s{margin:0 0 14px;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+input{flex:1;min-width:160px;font-family:ui-monospace,Consolas,monospace}
+button{cursor:pointer;background:var(--acc);color:var(--onfg);border:0;font-weight:600}button.g{background:transparent;color:var(--fg);border:1px solid var(--bd)}
+.bits{display:flex;flex-wrap:wrap;gap:4px;font-family:ui-monospace,Consolas,monospace}
+.seg{border-radius:8px;padding:6px 8px;text-align:center}.seg b{display:block;font-size:17px;letter-spacing:.12em}.seg i{font-style:normal;font-size:11px;color:var(--mut)}
+.hex{margin:8px 0 0;font-family:ui-monospace,Consolas,monospace}
+.sig{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.led{border:1px solid var(--bd);border-radius:8px;padding:8px;font-size:13px;display:flex;justify-content:space-between;gap:6px}
+.led.on{background:var(--on);color:var(--onfg);border-color:var(--on);font-weight:600}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--fg);font:12px system-ui,sans-serif}svg .bx{fill:var(--card);stroke:var(--bd);stroke-width:1.5}svg .hl{fill:var(--on);stroke:var(--on)}svg .hl+text,svg text.hl{fill:var(--onfg)}svg line,svg path{stroke:var(--mut);stroke-width:1.5;fill:none}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;font-family:ui-monospace,Consolas,monospace}td,th{border-bottom:1px solid var(--bd);padding:5px 8px;text-align:left;white-space:nowrap}tr.cur td{background:var(--c2)}
+.err{color:#c0392b;margin-top:6px}
+</style></head><body><main>
+<h1>Instruction Decoder and Control Signal Generator</h1>
+<p class="s">Toy 16-bit processor. Type an instruction or step through the sample program.</p>
+
+<div class="card"><h2>Instruction input</h2>
+<div class="row"><input id="in" value="LW R2, R3, 4" aria-label="Assembly instruction"><button id="go">Decode</button></div>
+<div class="row" style="margin-top:8px"><button class="g" id="step">Step program</button><button class="g" id="rst">Reset</button><span id="pc" style="color:var(--mut)"></span></div>
+<div id="err" class="err"></div></div>
+
+<div class="card"><h2>Machine word and decoded fields</h2>
+<div class="bits" id="bits"></div><div class="hex" id="hex"></div></div>
+
+<div class="card"><h2>Decoder block diagram (active path lit)</h2>
+<svg viewBox="0 0 760 170" role="img" aria-label="Block diagram">
+<rect class="bx" x="10" y="60" width="110" height="50" rx="8"/><text x="65" y="89" text-anchor="middle">Instruction [15:0]</text>
+<rect class="bx" id="b1" x="190" y="20" width="140" height="50" rx="8"/><text x="260" y="49" text-anchor="middle">Opcode decoder</text>
+<rect class="bx" id="b2" x="390" y="20" width="140" height="50" rx="8"/><text x="460" y="49" text-anchor="middle">Control ROM</text>
+<rect class="bx" id="b3" x="190" y="100" width="140" height="50" rx="8"/><text x="260" y="129" text-anchor="middle">Reg fields, imm</text>
+<rect class="bx" id="b4" x="600" y="60" width="150" height="50" rx="8"/><text x="675" y="89" text-anchor="middle">Datapath enables</text>
+<path d="M120 80 L155 80 L155 45 L190 45"/><path d="M155 80 L155 125 L190 125"/>
+<path d="M330 45 L390 45"/><path d="M530 45 L565 45 L565 85 L600 85"/><path d="M330 125 L565 125 L565 90"/>
+<text x="140" y="35" font-size="11">[15:12]</text><text x="125" y="150" font-size="11">[11:0]</text></svg></div>
+
+<div class="card"><h2>Control signals</h2><div class="sig" id="sig"></div></div>
+
+<div class="card"><h2>Decode trace and control-line toggles</h2><div class="tw"><table id="tr"></table></div>
+<p id="tog" style="margin:10px 0 0;color:var(--mut);font-size:13px"></p></div>
+</main>
+<script>
+const OPS={ADD:[0,'R'],SUB:[1,'R'],AND:[2,'R'],OR:[3,'R'],XOR:[4,'R'],ADDI:[5,'I'],LW:[6,'I'],SW:[7,'S'],BEQ:[8,'B'],BNE:[9,'B'],JMP:[10,'J'],LDI:[11,'I'],NOP:[14,'N'],HALT:[15,'N']};
+const SIG=['RegWrite','ALUSrc','ALUOp','MemRead','MemWrite','MemToReg','Branch','BranchNE','Jump','Halt','Illegal'];
+const CT={ADD:[1,0,0,0,0,0,0,0,0,0],SUB:[1,0,1,0,0,0,0,0,0,0],AND:[1,0,2,0,0,0,0,0,0,0],OR:[1,0,3,0,0,0,0,0,0,0],XOR:[1,0,4,0,0,0,0,0,0,0],ADDI:[1,1,0,0,0,0,0,0,0,0],LW:[1,1,0,1,0,1,0,0,0,0],SW:[0,1,0,0,1,0,0,0,0,0],BEQ:[0,0,1,0,0,0,1,0,0,0],BNE:[0,0,1,0,0,0,0,1,0,0],JMP:[0,0,0,0,0,0,0,0,1,0],LDI:[1,1,5,0,0,0,0,0,0,0],NOP:[0,0,0,0,0,0,0,0,0,0],HALT:[0,0,0,0,0,0,0,0,0,1]};
+const PROG=['LDI R1, 5','LDI R2, 0','ADD R2, R2, R1','ADDI R1, R1, -1','BNE R1, R0, -3','SW R2, R0, 0','LW R3, R0, 0','HALT'];
+const $=id=>document.getElementById(id);
+const rg=t=>{t=t.replace(',','').toUpperCase();if(!/^R[0-7]$/.test(t))throw Error('Bad register: '+t);return +t[1]};
+function asm(l){const p=l.replace(/,/g,' ').trim().split(/\s+/),m=p[0].toUpperCase();if(!OPS[m])throw Error('Unknown mnemonic: '+p[0]);const[o,f]=OPS[m],a=p.slice(1),n=x=>{const v=Number(x);if(isNaN(v))throw Error('Bad number: '+x);return v};
+ if(f=='R')return o<<12|rg(a[0])<<9|rg(a[1])<<6|rg(a[2])<<3;
+ if(m=='LDI')return o<<12|rg(a[0])<<9|(n(a[1])&63);
+ if(f=='J')return o<<12|(n(a[0])&4095);
+ if(f=='N')return o<<12;
+ return o<<12|rg(a[0])<<9|rg(a[1])<<6|(n(a[2])&63)}
+const sx=(v,b)=>v&(1<<(b-1))?v-(1<<b):v;
+function dec(w){const o=w>>12&15,m=Object.keys(OPS).find(k=>OPS[k][0]==o);if(!m)return{m:'ILLEGAL',seg:[['opcode',4,0]],f:{opcode:o},c:Array(10).fill(0).concat(1)};
+ const f=OPS[m][1],rd=w>>9&7,r1=w>>6&7,r2=w>>3&7,i6=sx(w&63,6);let seg,fl;
+ if(f=='R'){seg=[['opcode',4],['rd',3],['rs1',3],['rs2',3],['unused',3]];fl={rd,rs1:r1,rs2:r2}}
+ else if(m=='LDI'){seg=[['opcode',4],['rd',3],['unused',3],['imm6',6]];fl={rd,imm:i6}}
+ else if(f=='I'){seg=[['opcode',4],['rd',3],['rs1',3],['imm6',6]];fl={rd,rs1:r1,imm:i6}}
+ else if(f=='S'){seg=[['opcode',4],['rs2',3],['rs1',3],['imm6',6]];fl={rs2:rd,rs1:r1,imm:i6}}
+ else if(f=='B'){seg=[['opcode',4],['rs1',3],['rs2',3],['off6',6]];fl={rs1:rd,rs2:r1,offset:i6}}
+ else if(f=='J'){seg=[['opcode',4],['addr12',12]];fl={addr:w&4095}}
+ else{seg=[['opcode',4],['unused',12]];fl={}}
+ return{m,seg,f:fl,c:CT[m].concat(0)}}
+let prev=null,pc=0,tg=SIG.map(()=>0);
+function show(w,line,log){const d=dec(w),b=w.toString(2).padStart(16,'0');let p=0;
+ $('bits').innerHTML=d.seg.map(([n,l],i)=>{const s=b.substr(p,l);p+=l;return`<div class="seg" style="background:var(--c${i%5})"><b>${s}</b><i>${n}</i></div>`}).join('');
+ $('hex').textContent='0x'+w.toString(16).toUpperCase().padStart(4,'0')+'  ->  '+d.m+'  '+JSON.stringify(d.f);
+ $('sig').innerHTML=SIG.map((s,i)=>`<div class="led ${d.c[i]?'on':''}"><span>${s}</span><span>${s=='ALUOp'?d.c[i].toString(2).padStart(3,'0'):d.c[i]}</span></div>`).join('');
+ ['b1','b2','b3','b4'].forEach(x=>$(x).classList.add('hl'));
+ if(log){if(prev)d.c.forEach((v,i)=>{tg[i]+=SIG[i]=='ALUOp'?((v^prev[i])&7).toString(2).replace(/0/g,'').length:(v!=prev[i]?1:0)});prev=d.c;
+  const t=$('tr');if(!t.rows.length)t.innerHTML='<tr><th>PC</th><th>Hex</th><th>Instruction</th><th>Decoded</th><th>Fields</th></tr>';
+  [...t.rows].forEach(r=>r.classList.remove('cur'));const r=t.insertRow();r.className='cur';r.innerHTML=`<td>${pc}</td><td>0x${w.toString(16).toUpperCase().padStart(4,'0')}</td><td>${line}</td><td>${d.m}</td><td>${JSON.stringify(d.f)}</td>`;
+  $('tog').textContent='Toggles so far: '+SIG.map((s,i)=>s+'='+tg[i]).join('  ')}}
+function run(l,log){try{$('err').textContent='';show(asm(l),l,log);return true}catch(e){$('err').textContent=e.message;return false}}
+$('go').onclick=()=>run($('in').value,false);
+$('in').onkeydown=e=>{if(e.key=='Enter')run($('in').value,false)};
+$('step').onclick=()=>{if(pc>=PROG.length)return;const l=PROG[pc];$('in').value=l;if(run(l,true))pc++;$('pc').textContent='Next PC = '+pc+(pc>=PROG.length?' (program finished)':'')};
+$('rst').onclick=()=>{pc=0;prev=null;tg=SIG.map(()=>0);$('tr').innerHTML='';$('tog').textContent='';$('pc').textContent='Next PC = 0'};
+$('pc').textContent='Next PC = 0';run($('in').value,false);
+</script></body></html>
